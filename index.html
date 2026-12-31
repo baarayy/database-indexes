@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Database indexes lab</title>
+<meta name="description" content="Watch a database find rows with and without an index: B-tree, composite, covering, partial, expression, hash, GIN, GiST and BRIN, with real PostgreSQL measurements on a million rows.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#120d0b,#fbf3ef);--soft:light-dark(#5c504a,#c0b0a8);--line:light-dark(#d9d0cb,#43352f);--hot:#ff4a1c;--on:#120d0b;--node:light-dark(#fff,#120d0b)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5vw,52px)}h2{font-size:clamp(32px,4vw,44px)}h3{font-size:26px}
+p{margin:0;max-width:68ch}
+a{color:inherit}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+button{font:600 16px/1.2 "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:8px 14px;border:2px solid currentColor;border-radius:4px;background:none;color:inherit;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.num{font-variant-numeric:tabular-nums}
+.small{font-size:14px;color:var(--soft)}
+
+.head{padding-block:28px 22px;display:grid;gap:18px}
+.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:14px 36px}
+.tabs b{display:block;margin-bottom:6px}
+@media(max-width:1000px){.tabs{grid-template-columns:minmax(0,1fr)}}
+
+.lab{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.stage{background:var(--hot);color:var(--on);padding:24px 24px 24px max(5vw,16px);display:grid;gap:14px;align-content:start}
+.stage :focus-visible,.st :focus-visible{outline-color:var(--on)}
+.stage button[aria-pressed=true],.stage .go,.st button[aria-pressed=true]{background:var(--on);color:#fff;border-color:var(--on)}
+.ask{font:600 15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:1.5em}
+.world{--node:#fff;--ink:#120d0b;--line:#d9d0cb;position:relative;display:grid;gap:26px;font-size:13px;line-height:18px}
+.world svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.world path{fill:none;stroke:var(--on);stroke-width:3;stroke-linecap:round}
+.ix{display:grid;gap:10px;justify-items:center;}
+.ix.off{opacity:.25}
+.box{background:var(--node);color:var(--ink);border-radius:5px;padding:5px 7px;outline:0 solid var(--on);transition:outline-width .15s;overflow:hidden}
+.box.read{outline-width:3px}.box.now{outline-width:6px}
+.top{font-weight:600;padding-inline:14px}
+.cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:9px;width:100%}
+.cells .box{font-variant-numeric:tabular-nums}
+.box b{display:block;border-bottom:1px solid var(--line);margin-bottom:3px;padding-bottom:2px;white-space:nowrap}
+.box span{display:block;white-space:nowrap;border-radius:3px;padding:0 4px;margin:0 -3px}
+.box .hit{background:var(--on);color:#fff;font-weight:600;outline:1px solid var(--hot);outline-offset:-1px}
+.heap{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 9px}
+.heap .box{position:relative;opacity:.72}.heap .read{opacity:1}
+.lbl{font-weight:600;font-size:14px;margin-bottom:6px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.say{min-height:4.7em;font-size:17px;font-weight:600;max-width:62ch}
+.info{padding:24px max(5vw,16px) 24px 28px;display:grid;gap:16px;align-content:start}
+.info>.row{justify-content:space-between}
+.info pre.ddl{border-left:4px solid var(--hot);padding-left:12px}
+.real{border-top:3px solid var(--ink);padding-top:14px;display:grid;gap:12px}
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center;margin:0}
+.bars dt{font-size:15px}.bars dd{margin:0;display:flex;align-items:center;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}
+.bars u{flex:none;height:18px;background:var(--hot);min-width:3px}
+.bars .alt u{background:var(--ink)}
+@media(max-width:900px){.lab{grid-template-columns:minmax(0,1fr)}.stage,.info{padding-inline:max(5vw,16px)}}
+@media(max-width:560px){
+  .world{font-size:12px}
+  .heap{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .cells{grid-template-columns:repeat(min(var(--n),3),minmax(0,1fr))}
+  .bars dd{flex-wrap:wrap;white-space:normal}
+}
+
+.cmp{border-top:3px solid var(--ink);display:grid;gap:26px}
+.cmp article{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1.1fr) minmax(0,1.3fr);gap:12px 32px;padding-bottom:26px;border-bottom:1px solid var(--line)}
+.cmp article:last-child{border:0;padding:0}
+.cmp article a{font-size:15px}
+.cmp dl.why{margin:0;display:grid;gap:6px}.why dt{font-weight:700;display:inline}.why dd{display:inline;margin:0}.why div{display:block}
+@media(max-width:860px){.cmp article{grid-template-columns:minmax(0,1fr)}}
+
+.st{background:var(--hot);color:var(--on)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px clamp(28px,4vw,56px);align-items:start}
+.two>div{display:grid;gap:16px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--node);color:var(--ink);border-radius:6px;padding:18px;display:grid;gap:14px}
+.big{font:800 clamp(44px,7vw,76px)/1 "Sofia Sans Condensed","Arial Narrow",sans-serif}
+input[type=range]{width:100%;height:44px;accent-color:var(--hot)}.st input{accent-color:var(--on)}
+.pick{font-weight:700}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band head">
+  <h1>Database indexes, one page read at a time</h1>
+  <p>A database stores rows in fixed-size pages, and most of the cost of a query is how many pages it has to read. Pick an index, run a query, and count.</p>
+  <nav class="tabs" aria-label="Index">
+    <div><b>B-tree, and four ways to shape it</b><div class="row" id="tabs-tree"></div></div>
+    <div><b>Different structures</b><div class="row" id="tabs-other"></div></div>
+  </nav>
+</header>
+
+<main>
+<section class="lab" aria-label="Simulator">
+  <div class="stage">
+    <div class="row" id="queries" role="group" aria-label="Query"></div>
+    <div class="ask" id="ask"></div>
+    <div class="world" id="world">
+      <svg aria-hidden="true"><path id="wire"/></svg>
+      <div><div class="lbl"><span id="ixname"></span><span id="legend"></span></div><div class="ix" id="ix"></div></div>
+      <div><div class="lbl"><span id="heapname"></span><span class="num" id="count"></span></div><div class="heap" id="heap"></div></div>
+    </div>
+    <p class="say" id="say" aria-live="polite"></p>
+    <div class="row">
+      <button class="go" id="again">Run again</button><button id="pause">Pause</button><button id="step">Next step</button>
+      <button id="speed">Speed 1×</button><button id="toggle"></button>
+    </div>
+  </div>
+  <div class="info">
+    <div class="row"><h2 id="name"></h2><button id="copy">Copy SQL</button></div>
+    <p id="idea"></p>
+    <pre class="ddl" id="ddl"></pre>
+    <div class="real">
+      <h3>The same idea on 1,000,000 rows</h3>
+      <pre id="sql"></pre>
+      <dl class="bars" id="bars"></dl>
+      <p id="plan"></p>
+      <p id="note"></p>
+    </div>
+    <p class="small">The drawing is a small model with 12 pages. The figures here are real: PostgreSQL <span id="ver"></span>, median of 7 runs with everything already in memory, planning time not included. Your times will differ; the page counts should be close.</p>
+  </div>
+</section>
+
+<section class="band cmp">
+  <div style="display:grid;gap:12px">
+    <h2>What each one costs, and when to pick it</h2>
+    <p>Sizes and build times are measured on the million-row tables. The orders table itself is <span id="tsize"></span> MB.</p>
+  </div>
+  <div id="cmp" style="display:grid;gap:26px"></div>
+</section>
+
+<section class="band st">
+  <div class="two">
+    <div>
+      <h2>When the database ignores your index</h2>
+      <p>An index helps when it lets you skip pages. If the matching rows are spread over nearly every page, there is nothing left to skip, and at some point the planner goes back to reading the whole table.</p>
+      <label for="sel">Share of the table that matches: <strong class="num" id="selv"></strong></label>
+      <input type="range" id="sel" min="0" max="11" value="3">
+      <pre id="selq"></pre>
+    </div>
+    <div class="panel">
+      <h3 id="selh"></h3>
+      <dl class="bars" id="selbars"></dl>
+      <p id="selp"></p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="two">
+    <div>
+      <h2>Every index slows down writes</h2>
+      <p>A new row has to be added to the table and to each of its indexes. This is the time to insert 100,000 orders into a table that already holds a million.</p>
+      <label for="wr">B-tree indexes on the table: <strong class="num" id="wrv"></strong></label>
+      <input type="range" id="wr" min="0" max="8" value="4">
+    </div>
+    <div>
+      <div><div class="big num" id="wrb"></div><strong id="wrt"></strong></div>
+      <dl class="bars" id="wrbars"></dl>
+      <p class="small">GIN looks cheap here because PostgreSQL first drops new entries into a pending list and sorts them into the index later.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const M=/*results*/{"version":"16.16","table_pages":20446,"lab":{"btree":{"ddl":"CREATE INDEX demo ON orders (total)","build_ms":374,"size_kb":21992,"queries":{"equal":{"sql":"SELECT * FROM orders WHERE total = 640.00","without":{"ms":81.727,"pages":20446,"rows":6,"plan":["Seq Scan"]},"with":{"ms":0.009,"pages":9,"rows":6,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"range":{"sql":"SELECT * FROM orders WHERE total BETWEEN 640.00 AND 640.20","without":{"ms":94.832,"pages":20446,"rows":228,"plan":["Seq Scan"]},"with":{"ms":0.093,"pages":229,"rows":228,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"top":{"sql":"SELECT * FROM orders ORDER BY total DESC LIMIT 5","without":{"ms":109.324,"pages":20446,"rows":5,"plan":["Limit","Sort","Seq Scan"]},"with":{"ms":0.005,"pages":8,"rows":5,"plan":["Limit","Index Scan"]}},"function":{"sql":"SELECT * FROM orders WHERE total * 1.14 > 1139.80","without":{"ms":140.193,"pages":20446,"rows":182,"plan":["Seq Scan"]},"with":{"ms":139.407,"pages":20446,"rows":182,"plan":["Seq Scan"]}},"rewritten":{"sql":"SELECT * FROM orders WHERE total > 1139.80 / 1.14","without":{"ms":80.991,"pages":20446,"rows":182,"plan":["Seq Scan"]},"with":{"ms":0.072,"pages":186,"rows":182,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}}}},"composite":{"ddl":"CREATE INDEX demo ON orders (customer_id, created_at)","build_ms":344,"size_kb":30824,"queries":{"both":{"sql":"SELECT * FROM orders WHERE customer_id = 42 AND created_at >= '2026-06-01'","without":{"ms":64.637,"pages":20446,"rows":10,"plan":["Seq Scan"]},"with":{"ms":0.01,"pages":13,"rows":10,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"latest":{"sql":"SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 3","without":{"ms":51.849,"pages":20446,"rows":3,"plan":["Limit","Sort","Seq Scan"]},"with":{"ms":0.006,"pages":6,"rows":3,"plan":["Limit","Index Scan"]}},"first":{"sql":"SELECT * FROM orders WHERE customer_id = 42","without":{"ms":51.924,"pages":20446,"rows":20,"plan":["Seq Scan"]},"with":{"ms":0.013,"pages":23,"rows":20,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"second":{"sql":"SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":64.811,"pages":20446,"rows":2787,"plan":["Seq Scan"]},"with":{"ms":15.69,"pages":3892,"rows":2787,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}}}},"covering":{"ddl":"CREATE INDEX demo ON orders (customer_id) INCLUDE (total)","build_ms":320,"size_kb":30824,"queries":{"covered":{"sql":"SELECT customer_id, total FROM orders WHERE customer_id = 42","without":{"ms":51.002,"pages":20446,"rows":20,"plan":["Seq Scan"]},"with":{"ms":0.006,"pages":4,"rows":20,"plan":["Index Only Scan"]}},"extra":{"sql":"SELECT customer_id, total, status FROM orders WHERE customer_id = 42","without":{"ms":50.924,"pages":20446,"rows":20,"plan":["Seq Scan"]},"with":{"ms":0.014,"pages":23,"rows":20,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"included":{"sql":"SELECT customer_id, total FROM orders WHERE total = 640.00","without":{"ms":82.784,"pages":20446,"rows":6,"plan":["Seq Scan"]},"with":{"ms":82.3,"pages":20446,"rows":6,"plan":["Seq Scan"]}}}},"partial":{"ddl":"CREATE INDEX demo ON orders (created_at) WHERE status = 'pending'","build_ms":59,"size_kb":240,"queries":{"oldest":{"sql":"SELECT * FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 5","without":{"ms":61.307,"pages":20446,"rows":5,"plan":["Limit","Sort","Seq Scan"]},"with":{"ms":0.007,"pages":5,"rows":5,"plan":["Limit","Index Scan"]}},"day":{"sql":"SELECT * FROM orders WHERE status = 'pending' AND created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":65.226,"pages":20446,"rows":21,"plan":["Seq Scan"]},"with":{"ms":0.008,"pages":22,"rows":21,"plan":["Index Scan"]}},"other":{"sql":"SELECT * FROM orders WHERE status = 'paid' AND created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":65.196,"pages":20446,"rows":2766,"plan":["Seq Scan"]},"with":{"ms":65.618,"pages":20446,"rows":2766,"plan":["Seq Scan"]}},"nostatus":{"sql":"SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":65.07,"pages":20446,"rows":2787,"plan":["Seq Scan"]},"with":{"ms":65.39,"pages":20446,"rows":2787,"plan":["Seq Scan"]}}}},"expression":{"ddl":"CREATE INDEX demo ON orders (lower(email))","build_ms":729,"size_kb":8704,"queries":{"lower":{"sql":"SELECT * FROM orders WHERE lower(email) = 'user42@example.com'","without":{"ms":281.029,"pages":20446,"rows":20,"plan":["Seq Scan"]},"with":{"ms":0.013,"pages":23,"rows":20,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"plain":{"sql":"SELECT * FROM orders WHERE email = 'User42@Example.com'","without":{"ms":55.926,"pages":20446,"rows":20,"plan":["Seq Scan"]},"with":{"ms":55.709,"pages":20446,"rows":20,"plan":["Seq Scan"]}}}},"hash":{"ddl":"CREATE INDEX demo ON orders USING hash (tracking_code)","build_ms":1134,"size_kb":32784,"queries":{"equal":{"sql":"SELECT * FROM orders WHERE tracking_code = md5('4217')","without":{"ms":69.298,"pages":20446,"rows":1,"plan":["Seq Scan"]},"with":{"ms":0.006,"pages":3,"rows":1,"plan":["Index Scan"]}},"prefix":{"sql":"SELECT * FROM orders WHERE tracking_code LIKE 'abc12%'","without":{"ms":66.279,"pages":20446,"rows":1,"plan":["Seq Scan"]},"with":{"ms":66.215,"pages":20446,"rows":1,"plan":["Seq Scan"]}},"sort":{"sql":"SELECT * FROM orders ORDER BY tracking_code LIMIT 5","without":{"ms":107.805,"pages":20446,"rows":5,"plan":["Limit","Sort","Seq Scan"]},"with":{"ms":107.075,"pages":20446,"rows":5,"plan":["Limit","Sort","Seq Scan"]}}}},"gin":{"ddl":"CREATE INDEX demo ON orders USING gin (items)","build_ms":900,"size_kb":9768,"queries":{"contains":{"sql":"SELECT * FROM orders WHERE items @> ARRAY['teapot']","without":{"ms":128.584,"pages":20446,"rows":503,"plan":["Seq Scan"]},"with":{"ms":0.343,"pages":503,"rows":503,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"both":{"sql":"SELECT * FROM orders WHERE items @> ARRAY['item-7', 'item-9']","without":{"ms":128.368,"pages":20446,"rows":2,"plan":["Seq Scan"]},"with":{"ms":0.063,"pages":11,"rows":2,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"any":{"sql":"SELECT * FROM orders WHERE 'teapot' = ANY (items)","without":{"ms":98.135,"pages":20446,"rows":503,"plan":["Seq Scan"]},"with":{"ms":98.575,"pages":20446,"rows":503,"plan":["Seq Scan"]}}}},"gist":{"ddl":"ALTER TABLE bookings ADD CONSTRAINT demo EXCLUDE USING gist (room_id WITH =, during WITH &&)","build_ms":24002,"size_kb":95040,"queries":{"overlap":{"sql":"SELECT * FROM bookings WHERE room_id = 7 AND during && tstzrange('2026-06-10 08:00+00', '2026-06-10 18:00+00')","without":{"ms":85.681,"pages":8334,"rows":3,"plan":["Seq Scan"]},"with":{"ms":0.02,"pages":6,"rows":3,"plan":["Index Scan"]}},"function":{"sql":"SELECT * FROM bookings WHERE upper(during) < '2026-01-01 02:00+00'","without":{"ms":68.861,"pages":8334,"rows":137,"plan":["Seq Scan"]},"with":{"ms":69.034,"pages":8334,"rows":137,"plan":["Seq Scan"]}}}},"brin":{"ddl":"CREATE INDEX demo ON orders USING brin (created_at)","build_ms":131,"size_kb":24,"queries":{"day":{"sql":"SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":65.075,"pages":20446,"rows":2787,"plan":["Seq Scan"]},"with":{"ms":0.626,"pages":130,"rows":2787,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}},"sort":{"sql":"SELECT * FROM orders ORDER BY created_at LIMIT 5","without":{"ms":92.414,"pages":20446,"rows":5,"plan":["Limit","Sort","Seq Scan"]},"with":{"ms":92.953,"pages":20446,"rows":5,"plan":["Limit","Sort","Seq Scan"]}}}},"brin_random":{"ddl":"CREATE INDEX demo ON orders USING brin (total)","build_ms":172,"size_kb":24,"queries":{"range":{"sql":"SELECT * FROM orders WHERE total BETWEEN 640.00 AND 640.20","without":{"ms":95.259,"pages":20446,"rows":228,"plan":["Seq Scan"]},"with":{"ms":95.5,"pages":20446,"rows":228,"plan":["Seq Scan"]}}}},"btree_created":{"ddl":"CREATE INDEX demo ON orders (created_at)","build_ms":187,"size_kb":21960,"queries":{"day":{"sql":"SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":65.16,"pages":20446,"rows":2787,"plan":["Seq Scan"]},"with":{"ms":0.263,"pages":72,"rows":2787,"plan":["Index Scan"]}},"pending_day":{"sql":"SELECT * FROM orders WHERE status = 'pending' AND created_at >= '2026-06-01' AND created_at < '2026-06-02'","without":{"ms":64.618,"pages":20446,"rows":21,"plan":["Seq Scan"]},"with":{"ms":0.299,"pages":72,"rows":21,"plan":["Index Scan"]}}}},"btree_tracking":{"ddl":"CREATE INDEX demo ON orders (tracking_code)","build_ms":753,"size_kb":57680,"queries":{"equal":{"sql":"SELECT * FROM orders WHERE tracking_code = md5('4217')","without":{"ms":68.365,"pages":20446,"rows":1,"plan":["Seq Scan"]},"with":{"ms":0.005,"pages":4,"rows":1,"plan":["Index Scan"]}}}},"btree_customer":{"ddl":"CREATE INDEX demo ON orders (customer_id)","build_ms":312,"size_kb":7808,"queries":{"covered":{"sql":"SELECT customer_id, total FROM orders WHERE customer_id = 42","without":{"ms":51.156,"pages":20446,"rows":20,"plan":["Seq Scan"]},"with":{"ms":0.015,"pages":23,"rows":20,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]}}}}},"selectivity":[{"percent":0.01,"chosen":{"ms":0.055,"pages":97,"rows":94,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":0.025,"pages":97,"rows":94,"plan":["Index Scan"]},"bitmap":{"ms":0.04,"pages":97,"rows":94,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":83.381,"pages":20446,"rows":94,"plan":["Seq Scan"]}},{"percent":0.1,"chosen":{"ms":0.777,"pages":1001,"rows":1019,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":0.213,"pages":1024,"rows":1019,"plan":["Index Scan"]},"bitmap":{"ms":0.401,"pages":1001,"rows":1019,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":83.845,"pages":20446,"rows":1019,"plan":["Seq Scan"]}},{"percent":0.5,"chosen":{"ms":3.015,"pages":4449,"rows":4995,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":3.493,"pages":5011,"rows":4995,"plan":["Index Scan"]},"bitmap":{"ms":3.969,"pages":4449,"rows":4995,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":83.474,"pages":20446,"rows":4995,"plan":["Seq Scan"]}},{"percent":1,"chosen":{"ms":7.333,"pages":7958,"rows":10047,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":7.094,"pages":10076,"rows":10047,"plan":["Index Scan"]},"bitmap":{"ms":7.361,"pages":7958,"rows":10047,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":84.818,"pages":20446,"rows":10047,"plan":["Seq Scan"]}},{"percent":2,"chosen":{"ms":12.882,"pages":12888,"rows":20032,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":13.648,"pages":20085,"rows":20032,"plan":["Index Scan"]},"bitmap":{"ms":13.129,"pages":12888,"rows":20032,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":83.995,"pages":20446,"rows":20032,"plan":["Seq Scan"]}},{"percent":5,"chosen":{"ms":23.337,"pages":18971,"rows":50107,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":35.77,"pages":50236,"rows":50107,"plan":["Index Scan"]},"bitmap":{"ms":23.217,"pages":18971,"rows":50107,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":84.309,"pages":20446,"rows":50107,"plan":["Seq Scan"]}},{"percent":10,"chosen":{"ms":32.986,"pages":20611,"rows":100162,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":71.499,"pages":100419,"rows":100162,"plan":["Index Scan"]},"bitmap":{"ms":33.612,"pages":20611,"rows":100162,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":85.226,"pages":20446,"rows":100162,"plan":["Seq Scan"]}},{"percent":20,"chosen":{"ms":49.366,"pages":20996,"rows":200372,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":144.724,"pages":200877,"rows":200372,"plan":["Index Scan"]},"bitmap":{"ms":50.319,"pages":20996,"rows":200372,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":87.874,"pages":20446,"rows":200372,"plan":["Seq Scan"]}},{"percent":30,"chosen":{"ms":62.454,"pages":21269,"rows":300282,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"index":{"ms":213.391,"pages":301037,"rows":300282,"plan":["Index Scan"]},"bitmap":{"ms":62.405,"pages":21269,"rows":300282,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":90.965,"pages":20446,"rows":300282,"plan":["Seq Scan"]}},{"percent":40,"chosen":{"ms":93.798,"pages":20446,"rows":400363,"plan":["Seq Scan"]},"index":{"ms":274.71,"pages":401354,"rows":400363,"plan":["Index Scan"]},"bitmap":{"ms":74.158,"pages":21542,"rows":400363,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":92.538,"pages":20446,"rows":400363,"plan":["Seq Scan"]}},{"percent":50,"chosen":{"ms":95.47,"pages":20446,"rows":500205,"plan":["Seq Scan"]},"index":{"ms":333.797,"pages":501435,"rows":500205,"plan":["Index Scan"]},"bitmap":{"ms":80.553,"pages":21815,"rows":500205,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":95.206,"pages":20446,"rows":500205,"plan":["Seq Scan"]}},{"percent":75,"chosen":{"ms":99.653,"pages":20446,"rows":749390,"plan":["Seq Scan"]},"index":{"ms":518.313,"pages":751245,"rows":749390,"plan":["Index Scan"]},"bitmap":{"ms":101.858,"pages":22496,"rows":749390,"plan":["Bitmap Heap Scan","Bitmap Index Scan"]},"table":{"ms":98.644,"pages":20446,"rows":749390,"plan":["Seq Scan"]}}],"writes":{"0 B-tree":177,"1 B-tree":369,"2 B-tree":710,"3 B-tree":816,"4 B-tree":1131,"5 B-tree":1643,"6 B-tree":1790,"7 B-tree":2122,"8 B-tree":2472,"1 hash":364,"1 GIN":322,"1 BRIN":200}}/*end*/;
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+/* ---------- a tiny table: 36 rows, 3 per page ---------- */
+const PER=3;
+const TOTAL=[312,845,57,640,128,771,402,95,933,218,566,690,34,879,455,151,720,263,988,507,81,356,612,174,804,429,239,958,18,535,746,297,660,112,591,383];
+const CUST='CAEBDFACBEDFBAFCEDCFABDEAEBFCDDCBAFE';
+const NAME='Omar,SARA,Ziad,Hana,ali,Noor,Karim,LINA,Fadi,Mona,Tarek,dina,Yara,Adam,RANA,Sami,Huda,Ivan,maya,Bilal,Nada,OLA,Rami,Jana,Khaled,Salma,Wael,eman,Tamer,Reem,Basel,Dalia,Gamal,farah,Laila,Musa'.split(',');
+const CODE='c4c,a87,ecc,f1b,e4d,167,8f1,c9f,45c,d3d,651,c20,c51,aab,9bf,c74,70e,6f4,1f0,98f,3c5,b6d,370,1ff,8e2,4e7,02e,33e,6ea,34a,182,b73,e36,1c3,19c,a5b'.split(',');
+const ITEMS='mug,tea,cup jar,mug tea,teapot,cup,jar,tea,mug cup,tea jar,cup,mug,jar tea,mug,cup,tea,jar mug,teapot cup,mug,jar,tea cup,cup,mug jar,tea,jar,cup tea,mug,jar,tea,mug teapot,cup,jar,tea mug,cup,jar,mug tea'.split(',');
+const PENDING=[8,19,30,33];
+const ORDERS=TOTAL.map((total,i)=>({i,total,cust:CUST[i],day:1+Math.floor(i/1.2),pending:PENDING.includes(i),email:NAME[i],code:CODE[i],items:ITEMS[i].split(' ')}));
+const BOOK=ORDERS.map((_,i)=>{const room=i%4+1,from=(i>>2)*3+1+i%2;return{i,room,from,to:from+1+(i*7%3>0)}});
+const page=r=>Math.floor(r.i/PER);
+
+/* ---------- building each index from the rows ---------- */
+const chunk=(a,n)=>Array.from({length:Math.ceil(a.length/n)},(_,i)=>a.slice(i*n,i*n+n));
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const tree=(rows,keys,text,name='Root')=>{
+  const s=[...rows].sort((a,b)=>{for(const k of keys){const c=cmp(k(a),k(b));if(c)return c}return 0});
+  const cells=chunk(s,6).map(g=>({head:'from '+text(g[0]),e:g.map(r=>({t:text(r),r}))}));
+  return{top:name,cells};
+};
+const hashOf=c=>[...c].reduce((h,x)=>(h*31+x.charCodeAt(0))%6,7);
+const span=(a,f)=>[Math.min(...a.map(f)),Math.max(...a.map(f))];
+const BUILD={
+  total:()=>tree(ORDERS,[r=>r.total],r=>''+r.total),
+  custDay:()=>tree(ORDERS,[r=>r.cust,r=>r.day],r=>`${r.cust} ${r.day}`),
+  custTotal:()=>tree(ORDERS,[r=>r.cust,r=>r.total],r=>`${r.cust} ${r.total}`),
+  pending:()=>({cells:[{head:'pending only',e:ORDERS.filter(r=>r.pending).map(r=>({t:'day '+r.day,r}))}]}),
+  email:()=>tree(ORDERS,[r=>r.email.toLowerCase()],r=>r.email.toLowerCase()),
+  hash:()=>({top:'hash(code)',free:true,cells:Array.from({length:6},(_,b)=>({head:'bucket '+b,e:ORDERS.filter(r=>hashOf(r.code)===b).map(r=>({t:r.code,r}))}))}),
+  gin:()=>({top:'Root',cells:['cup','jar','mug','tea','teapot'].map(w=>({head:w,word:w,e:chunk(ORDERS.filter(r=>r.items.includes(w)),2).map(g=>({t:g.map(r=>'p'+(page(r)+1)).join(' '),rs:g}))}))}),
+  gist:()=>{const t=tree(BOOK,[r=>r.room,r=>r.from],r=>`R${r.room} ${r.from}–${r.to}`);
+    for(const c of t.cells){const rs=c.e.map(x=>x.r),[a,b]=span(rs,r=>r.room);c.room=[a,b];c.d=[span(rs,r=>r.from)[0],span(rs,r=>r.to)[1]];c.head=`R${a===b?a:a+'–'+b}, ${c.d[0]}–${c.d[1]}`}
+    return t},
+  brinDay:()=>brin(r=>r.day,'day'),
+  brinTotal:()=>brin(r=>r.total,''),
+};
+const brin=(f,u)=>({summary:true,cells:chunk(ORDERS,PER*2).map((g,i)=>{const d=span(g,f);return{head:`p${i*2+1}–${i*2+2}`,d,pages:[i*2,i*2+1],e:[{t:`${u} ${d[0]}–${d[1]}`}]}})});
+
+/* ---------- the nine indexes ---------- */
+const S={total:r=>'$'+r.total,cust:r=>`${r.cust} day ${r.day}`,ct:r=>`${r.cust} $${r.total}`,pend:r=>`day ${r.day}${r.pending?' P':''}`,email:r=>r.email,code:r=>r.code,items:r=>r.items.join(' '),book:r=>`R${r.room} ${r.from}–${r.to}`,day:r=>'day '+r.day};
+const LIST=[
+{id:'btree',tab:'tree',name:'B-tree',build:'total',show:S.total,
+ idea:'All values, kept sorted, in a shallow tree. Because they are sorted, it can find one value, walk a range, or hand rows back in order. This is what CREATE INDEX gives you.',
+ use:'You compare with =, <, >, BETWEEN or IN, or you sort with ORDER BY. Start here.',watch:'It indexes the column as stored. Wrap the column in a function or in arithmetic and the index no longer applies.',
+ q:[{id:'equal',label:'One value',ask:'total = 640',m:r=>r.total===640},
+    {id:'range',label:'Range',ask:'total BETWEEN 600 AND 700',m:r=>r.total>=600&&r.total<=700},
+    {id:'top',label:'Top 3',ask:'ORDER BY total DESC LIMIT 3',mode:'order',desc:1,limit:3,m:r=>r.total>=933},
+    {id:'function',label:'Maths on the column',ask:'total * 1.14 > 1050',mode:'scan',m:r=>r.total*1.14>1050,why:'The index stores total, not total * 1.14, so it cannot be searched.',note:()=>`Fix: move the maths to the other side. WHERE total > 1139.80 / 1.14 returns the same rows in ${ms(M.lab.btree.queries.rewritten.with.ms)}.`}]},
+{id:'composite',tab:'tree',name:'Composite',build:'custDay',show:S.cust,
+ idea:'One B-tree over several columns, sorted by the first, then by the second within it, like a phone book sorted by last name and then first name.',
+ use:'You filter on several columns together, or filter on one and sort by another. Put the columns you compare with = first, then the range or sort column.',watch:'Order matters. A query that skips the first column gets little help.',
+ q:[{id:'both',label:'Both columns',ask:"customer = 'B' AND day >= 20",m:r=>r.cust==='B'&&r.day>=20},
+    {id:'latest',label:'Latest 2 of a customer',ask:"customer = 'B' ORDER BY day DESC LIMIT 2",mode:'order',desc:1,limit:2,m:r=>r.cust==='B'},
+    {id:'first',label:'First column only',ask:"customer = 'B'",m:r=>r.cust==='B'},
+    {id:'second',label:'Second column only',ask:'day BETWEEN 12 AND 13',mode:'whole',m:r=>r.day>=12&&r.day<=13,note:()=>'PostgreSQL still used the index here, but it had to walk all of it. For this query an index that starts with created_at is the right one. PostgreSQL 18 can skip through the first column when it has few different values.'}]},
+{id:'covering',tab:'tree',name:'Covering',build:'custTotal',show:S.ct,
+ idea:'A B-tree that also carries extra columns. If the index holds everything the query asks for, the database never opens the table.',
+ use:'One hot query reads a few small columns from many rows.',watch:'The index gets bigger, and SELECT * defeats it. The table must also be vacuumed, or PostgreSQL still visits it to check which rows are visible.',
+ q:[{id:'covered',label:'Only covered columns',ask:"SELECT customer, total … customer = 'B'",mode:'only',m:r=>r.cust==='B'},
+    {id:'extra',label:'One extra column',ask:"SELECT customer, total, status … customer = 'B'",m:r=>r.cust==='B',note:()=>'Still fast, but it has to fetch each row from the table to read status.'},
+    {id:'included',label:'Search by total',ask:'total = 640',mode:'scan',m:r=>r.total===640,why:'total is only carried along in the index. The tree is not sorted by it.',note:()=>'INCLUDE columns are there to be returned, not searched. To search by total, make it a key column of an index.'}]},
+{id:'partial',tab:'tree',name:'Partial',build:'pending',show:S.pend,legend:'P = pending',
+ idea:'A B-tree with a WHERE clause. It holds only the rows you look for and ignores the rest.',
+ use:'You keep asking for a small, fixed slice: pending jobs, unpaid invoices, rows that are not deleted.',watch:'The query must repeat the condition, or the database cannot tell that the index is safe to use.',
+ q:[{id:'oldest',label:'Oldest 2 pending',ask:"status = 'pending' ORDER BY day LIMIT 2",mode:'order',limit:2,m:r=>r.pending},
+    {id:'day',label:'Pending after day 20',ask:"status = 'pending' AND day > 20",m:r=>r.pending&&r.day>20},
+    {id:'other',label:'Paid instead',ask:"status = 'paid' AND day > 20",mode:'scan',m:r=>!r.pending&&r.day>20,why:'Paid orders were never added to this index.'},
+    {id:'nostatus',label:'No status',ask:'day > 20',mode:'scan',m:r=>r.day>20,why:'The result needs paid orders too, and this index has none.'}]},
+{id:'expression',tab:'tree',name:'Expression',build:'email',show:S.email,
+ idea:'A B-tree over the result of a function instead of the column itself.',
+ use:'You always search through the same function: lower(email), a date taken from a timestamp, a field inside JSON.',watch:'The query must use the same expression. The function must always return the same output for the same input.',
+ q:[{id:'lower',label:'Same expression',ask:"lower(email) = 'mona'",m:r=>r.email.toLowerCase()==='mona'},
+    {id:'plain',label:'Plain column',ask:"email = 'Mona'",mode:'scan',m:r=>r.email==='Mona',why:'The index holds lower(email). This query asks about email.',note:()=>'Fix: use lower(email) in every query, or store the email in lower case to begin with.'}]},
+{id:'hash',tab:'other',name:'Hash',build:'hash',show:S.code,
+ idea:'Run the value through a hash function and go straight to its bucket. The order of the values is lost on purpose.',
+ use:'You only ever compare with =, and the values are long, such as tokens or URLs.',watch:'No ranges, no sorting, no prefixes, no unique constraint. A B-tree is nearly as fast for = and does all of those.',
+ q:[{id:'equal',label:'One value',ask:"code = 'd3d'",mode:'hash',key:'d3d',m:r=>r.code==='d3d',note:()=>`A B-tree on the same column read ${M.lab.btree_tracking.queries.equal.with.pages} pages instead of ${M.lab.hash.queries.equal.with.pages}. The real difference is size: ${mb(M.lab.hash.size_kb)} against ${mb(M.lab.btree_tracking.size_kb)}.`},
+    {id:'prefix',label:'Starts with',ask:"code LIKE 'c%'",mode:'scan',m:r=>r.code[0]==='c',why:'Codes that start the same way land in unrelated buckets.'},
+    {id:'sort',label:'Sorted',ask:'ORDER BY code LIMIT 3',mode:'scan',sort:1,m:r=>['02e','167','182'].includes(r.code),why:'Buckets have no order.'}]},
+{id:'gin',tab:'other',name:'GIN',build:'gin',show:S.items,legend:'p4 = page 4',
+ idea:'An inverted index, like the one at the back of a book: for each word, the list of rows that contain it.',
+ use:'One row holds many values and you search inside them: arrays, JSONB, full-text search, and LIKE \'%text%\' with pg_trgm.',watch:'Slower to update than a B-tree, and only certain operators use it.',
+ q:[{id:'contains',label:'Contains teapot',ask:"items @> ARRAY['teapot']",mode:'gin',words:['teapot'],m:r=>r.items.includes('teapot')},
+    {id:'both',label:'Mug and tea',ask:"items @> ARRAY['mug', 'tea']",mode:'gin',words:['mug','tea'],m:r=>r.items.includes('mug')&&r.items.includes('tea')},
+    {id:'any',label:'= ANY',ask:"'teapot' = ANY (items)",mode:'scan',m:r=>r.items.includes('teapot'),why:'Same question, but GIN only answers array operators such as @> and &&.',note:()=>"Same rows, very different cost. Fix: write items @> ARRAY['teapot']."}]},
+{id:'gist',tab:'other',name:'GiST',build:'gist',show:S.book,table:'bookings',legend:'R2 7–9 = room 2, days 7 to 9',
+ idea:'A tree of boxes. Each entry describes an area that contains everything below it, so whole branches that cannot overlap your search are skipped.',
+ use:'You ask about overlap or distance: date ranges, map locations, nearest neighbours. It can also enforce rules such as no double bookings.',watch:'Large and slow to build. Boxes can overlap, so a search may have to follow several branches.',
+ q:[{id:'overlap',label:'Is room 2 free?',ask:'room = 2 AND during && [10, 12)',mode:'gist',room:2,d:[10,12],m:r=>r.room===2&&r.from<12&&r.to>10,note:()=>'This index is an exclusion constraint, so the database itself refuses a second booking that overlaps.'},
+    {id:'function',label:'Ends early',ask:'upper(during) < 4',mode:'scan',m:r=>r.to<4,why:'The index knows the ranges, not the result of upper(during).',note:()=>'Range operators such as && and @> use the index. Functions around the column do not.'}]},
+{id:'brin',tab:'other',name:'BRIN',build:'brinDay',show:S.day,
+ idea:'It stores no rows at all, only the smallest and largest value for each block of pages. Blocks that cannot match are skipped.',
+ use:'Huge tables where the value grows with insert order: logs, events, sensor readings.',watch:'It depends on the physical order of the table. On shuffled values, every block could match and nothing is skipped.',
+ q:[{id:'day',label:'Days 12 to 13',ask:'day BETWEEN 12 AND 13',mode:'brin',d:[12,13],f:'day',m:r=>r.day>=12&&r.day<=13,note:()=>`A B-tree on created_at answers this in ${ms(M.lab.btree_created.queries.day.with.ms)}, but takes ${mb(M.lab.btree_created.size_kb)}. This index takes ${mb(M.lab.brin.size_kb)}.`},
+    {id:'range',lab:'brin_random',build:'brinTotal',show:S.total,label:'BRIN on total',ask:'total BETWEEN 600 AND 700',mode:'brin',d:[600,700],f:'total',m:r=>r.total>=600&&r.total<=700,note:()=>'Totals are not related to insert order, so every block spans almost the whole range. PostgreSQL saw that and read the table directly.'},
+    {id:'sort',label:'Sorted',ask:'ORDER BY day LIMIT 3',mode:'scan',sort:1,m:r=>r.i<3,why:'BRIN knows the range of each block, not the order of rows.'}]},
+];
+
+/* ---------- running a query: each step reads something ---------- */
+const st=(at,say,n=1,hits=[],dur=1700)=>({at,say,n,hits,dur});
+const list=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1);
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
+function*heapReads(rows,first){
+  const pages=[...new Set(rows.map(page))];
+  for(const[i,p]of pages.entries())yield st('p'+p,i?`Then page ${p+1}.`:first||`The index entry says exactly which page to open: page ${p+1}.`,1,rows.filter(r=>page(r)===p),i?1000:1700);
+}
+function*scan(T,q,why){
+  for(let p=0;p<T.length/PER;p++)yield st('p'+p,why+' So the database reads every page and checks every row.',1,T.filter(r=>page(r)===p&&q.m(r)),380);
+  if(q.sort)yield st('','Only after reading everything can it sort the rows and keep the first three.',0);
+}
+function*run(ix,T,q,on){
+  if(!on)return yield*scan(T,q,'There is no index.');
+  const mode=q.mode||'seek';
+  if(mode==='scan')return yield*scan(T,q,q.why);
+  const hitsIn=c=>c.e.filter(x=>x.r&&q.m(x.r));
+  if(mode==='brin'){
+    const may=ix.cells.map((c,i)=>i).filter(i=>ix.cells[i].d[0]<=q.d[1]&&ix.cells[i].d[1]>=q.d[0]);
+    yield st('all',`Read the summary, a single page. ${may.length===ix.cells.length?'Every block might contain a match, so nothing can be skipped.':`${plural(may.length,'block')} of ${ix.cells.length} could contain a match.`}`,1,[],2600);
+    for(const i of may)for(const p of ix.cells[i].pages)yield st('p'+p,may.length===ix.cells.length?'The index saved no work. It even added a read.':'Read each page of that block and check the rows. BRIN narrows the search, it does not point at rows.',1,T.filter(r=>page(r)===p&&q.m(r)),may.length>2?450:1300);
+    return;
+  }
+  if(mode==='hash'){
+    const b=hashOf(q.key);
+    yield st('top',`Hash the value: it belongs in bucket ${b}. This is a calculation, not a read.`,0);
+    yield st('c'+b,`Read bucket ${b} and nothing else.`,1,hitsIn(ix.cells[b]).map(x=>x.r));
+    return yield*heapReads(T.filter(q.m));
+  }
+  if(ix.top)yield st('top',mode==='whole'?'The root is sorted by customer first, so it cannot say where a day is.':mode==='gist'?'The root holds one box per branch. Which boxes could overlap the search?':mode==='gin'?`The root leads to the ${q.words.length>1?'lists for both words':'list for that word'}.`:'Start at the root. It says which leaf to open next.');
+  if(mode==='gin'){
+    for(const w of q.words){const i=ix.cells.findIndex(c=>c.word===w);yield st('c'+i,`Read the list for “${w}”: every row that contains it.`,1,T.filter(r=>r.items.includes(w)&&q.words.length===1))}
+    if(q.words.length>1)yield st('',`Keep only the rows that appear in both lists.`,0);
+    return yield*heapReads(T.filter(q.m),'Now open just the pages on the list.');
+  }
+  if(mode==='whole'){
+    for(let i=0;i<ix.cells.length;i++)yield st('c'+i,'Matching days are scattered over all customers, so every leaf has to be read.',1,hitsIn(ix.cells[i]).map(x=>x.r),650);
+    return yield*heapReads(T.filter(q.m),'Finally, the pages that hold the rows.');
+  }
+  if(mode==='gist'){
+    const may=ix.cells.map((c,i)=>i).filter(i=>{const c=ix.cells[i];return c.room[0]<=q.room&&c.room[1]>=q.room&&c.d[0]<q.d[1]&&c.d[1]>q.d[0]});
+    for(const[n,i]of may.entries())yield st('c'+i,n?'This box could overlap too, so check it as well.':`${plural(may.length,'box').replace('boxs','boxes')} could contain room ${q.room} on those days. Open ${may.length>1?'the first':'it'}.`,1,hitsIn(ix.cells[i]).map(x=>x.r));
+    return yield*heapReads(T.filter(q.m),'Someone has the room. Open the page to see the booking.');
+  }
+  // plain B-tree descents
+  let found=ix.cells.flatMap((c,i)=>hitsIn(c).map(x=>({i,r:x.r})));
+  if(q.desc)found.reverse();
+  if(q.limit)found=found.slice(0,q.limit);
+  const leaves=[...new Set(found.map(f=>f.i))];
+  for(const[n,i]of leaves.entries()){
+    const rows=found.filter(f=>f.i===i).map(f=>f.r);
+    yield st('c'+i,n?'The range continues in the next leaf. Leaves are linked, so there is no need to go back to the root.':mode==='order'?`The entries are already sorted. Take ${q.limit} from the ${q.desc?'end':'start'} and stop.`:mode==='only'?'The leaf has the customer and the total side by side.':rows.length>1?'The matching entries sit next to each other in the leaf.':leaves.length>1?'Here is the first match.':'Here is the entry.',1,rows);
+  }
+  if(mode==='only')return yield st('','That is the whole answer. The table was never opened.',0,[],2400);
+  yield*heapReads(found.map(f=>f.r),leaves.length&&found.length>1?'Each entry points at a page. Open the first one.':'');
+}
+
+/* ---------- drawing ---------- */
+let cur,q,ix,T,on=true,gen=null,reads=0,playing=true,once=false,speed=1,t=0,step=null,last=0,prev='';
+const NPAGES=ORDERS.length/PER;
+const el=a=>a==='top'?$('top'):a==='all'?$('cells'):a?$(a):null;
+function draw(){
+  const c=ix.cells;
+  $('ix').className='ix'+(on?'':' off');
+  $('ix').innerHTML=(ix.top?`<div class="box top" id="top">${ix.top}</div>`:'')+`<div class="cells" id="cells" style="--n:${Math.max(c.length,3)}">${c.map((x,i)=>`<div class="box" id="c${i}"><b>${esc(x.head)}</b>${x.e.map(e=>`<span data-r="${(e.rs||[e.r]).map(r=>r?.i).join(' ')}">${esc(e.t)}</span>`).join('')}</div>`).join('')}</div>`;
+  const show=q.show||cur.show;
+  $('heap').innerHTML=chunk(T,PER).map((g,p)=>`<div class="box" id="p${p}"><b>${p+1}</b>${g.map(r=>`<span data-r="${r.i}">${esc(show(r))}</span>`).join('')}</div>`).join('');
+  $('ixname').textContent=on?`Index (${cur.name})`:'Index (dropped)';$('legend').textContent=cur.legend||'';
+  $('heapname').textContent=`Table: ${cur.table||'orders'}, ${NPAGES} pages`;
+}
+function wire(a,b){
+  const w=$('world').getBoundingClientRect(),x=el(a),y=el(b);
+  if(!x||!y||b==='all'||(a[0]==='p'&&b[0]==='p')){$('wire').setAttribute('d','');return}
+  const A=x.getBoundingClientRect(),B=y.getBoundingClientRect();
+  $('wire').setAttribute('d',`M${A.x+A.width/2-w.x} ${A.bottom-w.y}L${B.x+B.width/2-w.x} ${B.top-w.y}`);
+}
+function count(){$('count').textContent=`Pages read: ${reads}`}
+function start(){
+  gen=run(ix,T,q,on);reads=0;step=null;prev='';t=0;draw();count();wire('','');next();
+}
+function next(){
+  const r=gen.next();
+  document.querySelectorAll('.now').forEach(e=>e.classList.remove('now'));
+  if(r.done){
+    gen=null;step=null;wire('','');
+    const found=q.limit||T.filter(q.m).length;
+    $('say').textContent=`${plural(found,'row')} found by reading ${plural(reads,'page')}. ${reads<NPAGES?`Without an index it takes ${NPAGES}.`:reads===NPAGES&&on?'The index did not help.':on?`That is worse than the ${NPAGES} it takes without an index.`:'Create the index and run it again.'}`;
+    buttons();return;
+  }
+  const s=step=r.value;t=0;reads+=s.n;
+  const e=el(s.at);
+  if(e){(s.at==='all'?[...e.children]:[e]).forEach(x=>x.classList.add('read','now'));
+    const ids=s.hits.map(h=>''+h.i);
+    e.querySelectorAll('span').forEach(x=>{if(x.dataset.r.split(' ').some(i=>ids.includes(i)))x.classList.add('hit')});}
+  // table pages are reached from the last index node, not from each other
+  const from=s.at[0]==='p'?(prev[0]==='c'?prev:lastCell):prev;
+  if(s.at[0]==='c')lastCell=s.at;if(s.at==='top'||s.at==='all')lastCell='';
+  wire(q.mode==='scan'||!on?'':from,s.at);if(s.at)prev=s.at;
+  if($('say').textContent!==s.say)$('say').textContent=s.say;
+  count();buttons();
+}
+let lastCell='';
+function tick(now){
+  const dt=Math.min(60,now-last);last=now;
+  if(gen&&(playing||once)){t+=dt*speed;if(once||t>=step.dur*(still?.6:1)){once=false;next()}}
+  requestAnimationFrame(tick);
+}
+function buttons(){
+  $('pause').textContent=playing?'Pause':'Resume';$('pause').disabled=$('step').disabled=!gen;
+  $('toggle').textContent=on?'Drop the index':'Create the index';
+}
+
+/* ---------- measured figures ---------- */
+const ms=v=>v>=10?`${Math.round(v)} ms`:v>=1?`${v.toFixed(1)} ms`:`${+v.toFixed(3)} ms`;
+const mb=kb=>kb>=1024?`${kb>=10240?Math.round(kb/1024):(kb/1024).toFixed(1)} MB`:`${kb} KB`;
+const nf=n=>n.toLocaleString('en-US');
+const bar=(label,v,max,text,alt)=>`<dt${alt===2?' class="pick"':''}>${label}</dt><dd class="${alt?'alt':''}"><u style="width:${v/max*55}%"></u>${text}</dd>`;
+const pretty=s=>s.replace(/ (WHERE|ORDER BY|AND|LIMIT|FROM) /g,(m,w)=>(w==='AND'?'\n  ':'\n')+w+' ').replace(/(BETWEEN \S+)\n  AND/,'$1 AND').replace(/\nFROM/,' FROM').replace(/\nLIMIT/,' LIMIT');
+const PLAN={'Seq Scan':'Seq Scan (reads the whole table)','Index Scan':'Index Scan','Index Only Scan':'Index Only Scan (table not opened)','Bitmap Heap Scan':'Bitmap Heap Scan (collects pages from the index, then reads each once)'};
+function real(){
+  const d=M.lab[q.lab||cur.id],r=d.queries[q.id],a=r.without,b=r.with;
+  $('ddl').textContent=pretty(d.ddl).replace('demo ON','ON').replace(' USING','\n  USING').replace(' ADD CONSTRAINT demo','\n  ADD CONSTRAINT no_double_booking').replace(' INCLUDE','\n  INCLUDE')+';';
+  $('sql').textContent=pretty(r.sql)+';';
+  $('bars').innerHTML=bar('Without index',a.ms,a.ms,ms(a.ms))+bar('With index',b.ms,Math.max(a.ms,b.ms),ms(b.ms),1)+bar('Without index',a.pages,a.pages,nf(a.pages)+' pages')+bar('With index',b.pages,a.pages,nf(b.pages)+' pages',1);
+  const n=b.plan.find(x=>PLAN[x]);
+  $('plan').textContent=`${plural(b.rows,'row').replace(/^\d+/,nf(b.rows))}. PostgreSQL chose: ${PLAN[n]}${b.plan.includes('Sort')?', then a sort':''}.`;
+  $('note').textContent=q.note?q.note():q.mode==='scan'?q.why:'';$('note').hidden=!$('note').textContent;
+}
+
+/* ---------- controls ---------- */
+function ask(id){
+  q=cur.q.find(x=>x.id===id)||cur.q[0];T=cur.table?BOOK:ORDERS;ix=BUILD[q.build||cur.build]();
+  for(const x of cur.q)$('q-'+x.id).setAttribute('aria-pressed',x===q);
+  $('ask').textContent=/^(SELECT|ORDER)/.test(q.ask)?q.ask:'WHERE '+q.ask;
+  real();start();
+}
+function pick(id){
+  cur=LIST.find(x=>x.id===id)||LIST[0];on=true;
+  for(const x of LIST)$('t-'+x.id).setAttribute('aria-pressed',x===cur);
+  $('name').textContent=cur.name;$('idea').textContent=cur.idea;
+  $('queries').innerHTML=cur.q.map(x=>`<button id="q-${x.id}">${esc(x.label)}</button>`).join('');
+  for(const x of cur.q)$('q-'+x.id).onclick=()=>{playing=true;ask(x.id)};
+  ask();
+}
+for(const k of['tree','other'])$('tabs-'+k).innerHTML=LIST.filter(x=>x.tab===k).map(x=>`<button id="t-${x.id}">${x.name}</button>`).join('');
+for(const x of LIST)$('t-'+x.id).onclick=()=>{playing=true;if(location.hash==='#'+x.id)pick(x.id);else location.hash=x.id};
+addEventListener('hashchange',()=>pick(location.hash.slice(1)));
+$('again').onclick=()=>{playing=true;start()};
+$('pause').onclick=()=>{playing=!playing;buttons()};
+$('step').onclick=()=>{playing=false;once=true;buttons()};
+$('speed').onclick=()=>{speed=speed===1?2:speed===2?.5:1;$('speed').textContent=`Speed ${speed===.5?'½':speed}×`};
+$('toggle').onclick=()=>{on=!on;playing=true;start()};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('ddl').textContent+'\n\n'+$('sql').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the SQL to copy'}
+  setTimeout(()=>$('copy').textContent='Copy SQL',1600)};
+new ResizeObserver(()=>wire('','')).observe($('world'));
+
+/* ---------- comparison ---------- */
+$('ver').textContent=M.version;$('tsize').textContent=Math.round(M.table_pages*8/1024);
+const big=Math.max(...LIST.map(x=>M.lab[x.id].size_kb)),slow=Math.max(...LIST.map(x=>M.lab[x.id].build_ms));
+$('cmp').innerHTML=LIST.map(x=>{const d=M.lab[x.id];
+  return`<article><div><h3>${x.name}</h3><a href="#${x.id}">Open in the lab</a></div><dl class="bars" style="align-content:start">${bar('Size',d.size_kb,big,mb(d.size_kb))}${bar('Build time',d.build_ms,slow,d.build_ms>=1000?(d.build_ms/1000).toFixed(1)+' s':d.build_ms+' ms',1)}</dl><dl class="why"><div><dt>Use it when: </dt><dd>${esc(x.use)}</dd></div><div><dt>Watch for: </dt><dd>${esc(x.watch)}</dd></div></dl></article>`}).join('');
+
+/* ---------- selectivity ---------- */
+const kind=p=>p[0]==='Seq Scan'?'table':p[0]==='Index Scan'?'index':'bitmap';
+function sel(){
+  const s=M.selectivity[$('sel').value],k=kind(s.chosen.plan),top=Math.max(s.index.ms,s.bitmap.ms,s.table.ms);
+  $('selv').textContent=s.percent+'%';$('sel').setAttribute('aria-valuetext',s.percent+' percent');
+  $('selq').textContent=`SELECT * FROM orders\nWHERE total < ${(5+9.95*s.percent).toFixed(2)};`;
+  $('selh').textContent=k==='table'?'PostgreSQL reads the whole table':'PostgreSQL uses the index';
+  const L={index:'Index scan',bitmap:'Bitmap scan',table:'Whole table'};
+  $('selbars').innerHTML=Object.keys(L).map(n=>bar(L[n],s[n].ms,top,`${ms(s[n].ms)}, ${nf(s[n].pages)} page reads`,n===k?2:0)).join('');
+  const share=Math.round(100*Math.min(1,s.bitmap.pages/M.table_pages));
+  $('selp').textContent=(k==='table'?`The index no longer skips any pages, so the planner stops using it.${s.bitmap.ms<s.table.ms?' A bitmap scan would still have won here, because everything was in memory. The planner assumes that jumping around costs more, as it does on a disk.':''}`
+    :share>90?'The bitmap scan now opens almost every page. It still wins because it goes straight to the matching rows and does not check the rest.'
+    :`The bitmap scan uses the index but opens each page only once. It needs ${share<1?'less than 1':'about '+share}% of the table's pages.`)+' The dark bar is the plan PostgreSQL chose. The others were forced for comparison.';
+}
+$('sel').oninput=sel;
+
+/* ---------- writes ---------- */
+function writes(){
+  const n=+$('wr').value,W=M.writes,v=W[n+' B-tree'],max=W['8 B-tree'];
+  $('wrv').textContent=n;$('wrb').textContent=v>=1000?(v/1000).toFixed(1)+' s':v+' ms';
+  $('wrt').textContent=n?`${(v/W['0 B-tree']).toFixed(1)} times as long as with no indexes`:'with no indexes at all';
+  $('wrbars').innerHTML=bar(plural(n,'B-tree'),v,max,v+' ms',2)+['1 BRIN','1 GIN','1 hash','1 B-tree'].map(k=>bar(k,W[k],max,W[k]+' ms')).join('');
+}
+$('wr').oninput=writes;
+
+sel();writes();pick(location.hash.slice(1));
+requestAnimationFrame(x=>{last=x;tick(x)});
+}
+</script>
+</body>
+</html>
