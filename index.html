@@ -6,100 +6,148 @@
 <meta name="description" content="Watch a database find rows with and without an index: B-tree, composite, covering, partial, expression, hash, GIN, GiST and BRIN, with real PostgreSQL measurements on a million rows.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&family=Sofia+Sans+Condensed:wght@800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&family=Zilla+Slab:wght@600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#120d0b,#fbf3ef);--soft:light-dark(#5c504a,#c0b0a8);--line:light-dark(#d9d0cb,#43352f);--hot:#ff4a1c;--on:#120d0b;--node:light-dark(#fff,#120d0b)}
+/* Index entries are index cards, the table is a green-bar printout, a match is highlighter. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#0c211a);--ink:light-dark(#10291f,#e9f3ed);--soft:light-dark(#4b6357,#a9c2b5);--line:light-dark(#bfd2c7,#2c4f41);
+  --bar:light-dark(#e2f1e4,#14322a);--desk:#17523f;--desk-deep:#0f3f30;--mark:#ffe14a;--pen:light-dark(#2447d8,#9db2ff);--rest:light-dark(#9dbbaa,#4f7766)}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:16px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
-h1{font-size:clamp(36px,5vw,52px)}h2{font-size:clamp(32px,4vw,44px)}h3{font-size:26px}
-p{margin:0;max-width:68ch}
-a{color:inherit}
-.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
-button{font:600 16px/1.2 "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:8px 14px;border:2px solid currentColor;border-radius:4px;background:none;color:inherit;cursor:pointer}
-button:disabled{opacity:.45;cursor:default}
-button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Zilla Slab",Rockwell,Georgia,serif;font-weight:700;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,4.4vw,54px);letter-spacing:-.015em}h2{font-size:clamp(28px,3vw,38px);letter-spacing:-.01em}h3{font-size:23px}
+p{margin:0;max-width:66ch}
+a{color:var(--pen);text-underline-offset:3px}
+pre,.mono,.world,.ask{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .num{font-variant-numeric:tabular-nums}
 .small{font-size:14px;color:var(--soft)}
+button{font:600 15px/1.2 "IBM Plex Sans",system-ui,sans-serif;min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:3px;background:none;color:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
 
-.head{padding-block:28px 22px;display:grid;gap:18px}
-.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:14px 36px}
-.tabs b{display:block;margin-bottom:6px}
-@media(max-width:1000px){.tabs{grid-template-columns:minmax(0,1fr)}}
+/* folder tabs */
+.head{padding:36px max(5vw,16px) 0;display:grid;gap:28px}
+.intro{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px 48px;align-items:end}
+.tabs{display:flex;gap:0 28px;align-items:end}
+.tabs span{display:block;font-size:14px;color:var(--soft);margin-bottom:6px}
+.tabs .row{gap:4px;align-items:end}
+.tabs button{border:0;border-radius:7px 7px 0 0;background:var(--bar);padding:10px 15px}
+.tabs button:hover{background:var(--line)}
+.tabs button[aria-pressed=true]{background:var(--desk);color:#fff;padding-block:14px 12px}
+@media(max-width:1080px){.tabs{display:grid;gap:16px;padding-bottom:20px}.tabs button,.tabs button[aria-pressed=true]{border-radius:7px;padding:10px 14px}}
+@media(max-width:760px){.intro{grid-template-columns:minmax(0,1fr)}.tabs .row{gap:6px}}
 
-.lab{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
-.stage{background:var(--hot);color:var(--on);padding:24px 24px 24px max(5vw,16px);display:grid;gap:14px;align-content:start}
-.stage :focus-visible,.st :focus-visible{outline-color:var(--on)}
-.stage button[aria-pressed=true],.stage .go,.st button[aria-pressed=true]{background:var(--on);color:#fff;border-color:var(--on)}
-.ask{font:600 15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:1.5em}
-.world{--node:#fff;--ink:#120d0b;--line:#d9d0cb;position:relative;display:grid;gap:26px;font-size:13px;line-height:18px}
-.world svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
-.world path{fill:none;stroke:var(--on);stroke-width:3;stroke-linecap:round}
-.ix{display:grid;gap:10px;justify-items:center;}
-.ix.off{opacity:.25}
-.box{background:var(--node);color:var(--ink);border-radius:5px;padding:5px 7px;outline:0 solid var(--on);transition:outline-width .15s;overflow:hidden}
-.box.read{outline-width:3px}.box.now{outline-width:6px}
-.top{font-weight:600;padding-inline:14px}
-.cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:9px;width:100%}
-.cells .box{font-variant-numeric:tabular-nums}
-.box b{display:block;border-bottom:1px solid var(--line);margin-bottom:3px;padding-bottom:2px;white-space:nowrap}
-.box span{display:block;white-space:nowrap;border-radius:3px;padding:0 4px;margin:0 -3px}
-.box .hit{background:var(--on);color:#fff;font-weight:600;outline:1px solid var(--hot);outline-offset:-1px}
-.heap{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 9px}
-.heap .box{position:relative;opacity:.72}.heap .read{opacity:1}
-.lbl{font-weight:600;font-size:14px;margin-bottom:6px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.say{min-height:4.7em;font-size:17px;font-weight:600;max-width:62ch}
-.info{padding:24px max(5vw,16px) 24px 28px;display:grid;gap:16px;align-content:start}
-.info>.row{justify-content:space-between}
-.info pre.ddl{border-left:4px solid var(--hot);padding-left:12px}
-.real{border-top:3px solid var(--ink);padding-top:14px;display:grid;gap:12px}
-.bars{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;align-items:center;margin:0}
-.bars dt{font-size:15px}.bars dd{margin:0;display:flex;align-items:center;gap:8px;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}
-.bars u{flex:none;height:18px;background:var(--hot);min-width:3px}
-.bars .alt u{background:var(--ink)}
-@media(max-width:900px){.lab{grid-template-columns:minmax(0,1fr)}.stage,.info{padding-inline:max(5vw,16px)}}
+/* the open folder */
+.lab{background:var(--desk);color:#fff;padding:32px max(5vw,16px) 36px;display:grid;grid-template-columns:minmax(0,19rem) minmax(0,1fr);gap:28px clamp(28px,4vw,60px)}
+.lab :focus-visible{outline-color:var(--mark)}
+.about{display:grid;gap:18px;align-content:start}
+.about h2{font-size:clamp(40px,4.4vw,56px)}
+.about pre{background:var(--desk-deep);padding:12px 14px;border-radius:3px}
+.about button{justify-self:start}
+.stage{display:grid;gap:16px;align-content:start}
+.stage button[aria-pressed=true]{background:#fff;color:#10291f;border-color:#fff}
+.stage .go{background:var(--mark);color:#10291f;border-color:var(--mark)}
+.ask{font-weight:600;font-size:16px;line-height:1.5;min-height:1.5em}
+.say{min-height:3.1em;font-size:18px;line-height:1.5;max-width:62ch}
+.lbl{font:400 14px/1.4 "IBM Plex Sans",system-ui,sans-serif;margin-bottom:7px;display:flex;justify-content:space-between;gap:2px 12px;flex-wrap:wrap}
+#count{font-weight:600;font-size:16px}
+.world{position:relative;display:grid;gap:26px;font-size:13px;line-height:19px;color:#10291f}
+.world .lbl{color:#fff}
+.world svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;filter:drop-shadow(0 0 1px #0f3f30) drop-shadow(0 0 1px #0f3f30)}
+.world path{fill:none;stroke:var(--mark);stroke-width:3;stroke-linecap:round}
+.box{outline:0 solid var(--mark)}
+.box b,.box span{display:block;white-space:nowrap}
+
+/* index cards */
+.ix{display:grid;gap:11px;justify-items:center}
+.ix.off{opacity:.22}
+.ix .box{background:#fff;border-radius:2px;padding:5px 0 7px;overflow:hidden;box-shadow:0 2px 0 var(--desk-deep)}
+.ix .top{padding:7px 18px;border-top:4px solid #dc3f58;font-weight:600}
+.cells{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px;width:100%}
+.cells b{padding:0 7px 3px;border-bottom:2px solid #dc3f58}
+.cells span{padding:0 7px;border-bottom:1px solid #bcd3f2}
+.ix .read{outline-width:3px}.ix .now{outline-width:6px}
+
+/* green-bar printout, twelve sheets joined at the perforations */
+.heap{--hole:radial-gradient(circle at 50% 50%,var(--desk) 0 3.5px,transparent 4px);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:0 18px;border-radius:2px;
+  background:var(--hole) 0 0/18px 19px repeat-y,var(--hole) 100% 0/18px 19px repeat-y,#fff}
+.heap .box{position:relative;padding:4px 0 6px;color:#4b6357;border:dashed #8fb09d;border-width:0 1px 1px 0;background:#fff}
+.heap .box:first-child,.heap .box:nth-child(7){border-left-width:1px}
+.heap .box:nth-child(n+7){border-bottom:0}
+.heap b,.heap span{padding:0 9px}
+.heap b{font-weight:400}
+.heap span:nth-child(even){background:#d9eddc}
+.heap .read{color:#10291f;outline:3px solid var(--mark);outline-offset:-3px;z-index:1}
+.heap .read b{font-weight:600}
+.heap .now{outline-width:6px;outline-offset:-1px;z-index:2}
+.box .hit,.heap .box .hit{background:var(--mark);font-weight:600;color:#10291f}
+
+/* the measured strip */
+.real{padding-block:36px;display:grid;grid-template-columns:minmax(0,19rem) minmax(0,1fr);gap:18px clamp(28px,4vw,60px);background:var(--bar)}
+.real>div{display:grid;gap:14px;align-content:start}
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 14px;align-items:center;margin:0}
+.bars dt{font-size:15px}.bars dd{margin:0;display:flex;align-items:center;gap:9px;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:15px}
+.bars u{flex:none;height:16px;background:var(--rest);min-width:3px}
+.bars .alt u{background:var(--pen)}
+.bars .alt{font-weight:600}
+@media(max-width:900px){.lab,.real{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){
   .world{font-size:12px}
-  .heap{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .heap{grid-template-columns:repeat(4,minmax(0,1fr));padding:0 13px;background-size:13px 19px,13px 19px,auto}
+  .heap b,.heap span{padding:0 3px;letter-spacing:-.05em}.cells b,.cells span{padding-inline:6px}
+  .heap .box:nth-child(n){border-width:0 1px 1px 0}.heap .box:nth-child(4n+1){border-left-width:1px}.heap .box:nth-child(n+9){border-bottom:0}
   .cells{grid-template-columns:repeat(min(var(--n),3),minmax(0,1fr))}
   .bars dd{flex-wrap:wrap;white-space:normal}
 }
 
-.cmp{border-top:3px solid var(--ink);display:grid;gap:26px}
-.cmp article{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1.1fr) minmax(0,1.3fr);gap:12px 32px;padding-bottom:26px;border-bottom:1px solid var(--line)}
-.cmp article:last-child{border:0;padding:0}
-.cmp article a{font-size:15px}
-.cmp dl.why{margin:0;display:grid;gap:6px}.why dt{font-weight:700;display:inline}.why dd{display:inline;margin:0}.why div{display:block}
-@media(max-width:860px){.cmp article{grid-template-columns:minmax(0,1fr)}}
+/* the listing */
+.cmp{display:grid;gap:28px}
+.cmp>div:first-child{display:grid;gap:12px}
+.list{border-top:2px solid var(--ink)}
+.list article{display:grid;grid-template-columns:minmax(0,10rem) minmax(0,15rem) minmax(0,1fr) minmax(0,1fr);gap:10px 32px;padding:18px 16px}
+.list article:nth-child(odd){background:var(--bar)}
+.list a{font-size:15px}
+.list p{font-size:15px}
+.list .bars{align-content:start}
+@media(max-width:1000px){.list article{grid-template-columns:minmax(0,10rem) minmax(0,1fr)}.list article p{grid-column:2}}
+@media(max-width:560px){.list article{grid-template-columns:minmax(0,1fr)}.list article p{grid-column:1}}
 
-.st{background:var(--hot);color:var(--on)}
-.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px clamp(28px,4vw,56px);align-items:start}
-.two>div{display:grid;gap:16px}
+.try{border-top:1px solid var(--line);display:grid;gap:26px}
+.try .lead{display:grid;gap:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:26px clamp(28px,4vw,60px);align-items:start}
+.two>div{display:grid;gap:14px}
 @media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
-.panel{background:var(--node);color:var(--ink);border-radius:6px;padding:18px;display:grid;gap:14px}
-.big{font:800 clamp(44px,7vw,76px)/1 "Sofia Sans Condensed","Arial Narrow",sans-serif}
-input[type=range]{width:100%;height:44px;accent-color:var(--hot)}.st input{accent-color:var(--on)}
-.pick{font-weight:700}
+.big{font:700 clamp(48px,6vw,72px)/1 "Zilla Slab",Rockwell,Georgia,serif}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--pen)}
+.pick{font-weight:600}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 
-<header class="band head">
-  <h1>Database indexes, one page read at a time</h1>
-  <p>A database stores rows in fixed-size pages, and most of the cost of a query is how many pages it has to read. Pick an index, run a query, and count.</p>
+<header class="head">
+  <div class="intro">
+    <h1>Database indexes, one page read at a time</h1>
+    <p>A database stores rows in fixed-size pages, and most of the cost of a query is how many pages it has to read. Pick an index, run a query, and count.</p>
+  </div>
   <nav class="tabs" aria-label="Index">
-    <div><b>B-tree, and four ways to shape it</b><div class="row" id="tabs-tree"></div></div>
-    <div><b>Different structures</b><div class="row" id="tabs-other"></div></div>
+    <div><span>B-tree, and four ways to shape it</span><div class="row" id="tabs-tree"></div></div>
+    <div><span>Different structures</span><div class="row" id="tabs-other"></div></div>
   </nav>
 </header>
 
 <main>
 <section class="lab" aria-label="Simulator">
+  <div class="about">
+    <h2 id="name"></h2>
+    <p id="idea"></p>
+    <pre id="ddl"></pre>
+    <button id="copy">Copy SQL</button>
+  </div>
   <div class="stage">
     <div class="row" id="queries" role="group" aria-label="Query"></div>
     <div class="ask" id="ask"></div>
@@ -114,39 +162,41 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}.st input{accen
       <button id="speed">Speed 1×</button><button id="toggle"></button>
     </div>
   </div>
-  <div class="info">
-    <div class="row"><h2 id="name"></h2><button id="copy">Copy SQL</button></div>
-    <p id="idea"></p>
-    <pre class="ddl" id="ddl"></pre>
-    <div class="real">
-      <h3>The same idea on 1,000,000 rows</h3>
-      <pre id="sql"></pre>
-      <dl class="bars" id="bars"></dl>
-      <p id="plan"></p>
-      <p id="note"></p>
-    </div>
+</section>
+
+<section class="band real" aria-label="Measured on PostgreSQL">
+  <div>
+    <h3>The same idea on 1,000,000 rows</h3>
+    <pre id="sql"></pre>
+  </div>
+  <div>
+    <dl class="bars" id="bars"></dl>
+    <p id="plan"></p>
+    <p id="note"></p>
     <p class="small">The drawing is a small model with 12 pages. The figures here are real: PostgreSQL <span id="ver"></span>, median of 7 runs with everything already in memory, planning time not included. Your times will differ; the page counts should be close.</p>
   </div>
 </section>
 
 <section class="band cmp">
-  <div style="display:grid;gap:12px">
+  <div>
     <h2>What each one costs, and when to pick it</h2>
     <p>Sizes and build times are measured on the million-row tables. The orders table itself is <span id="tsize"></span> MB.</p>
   </div>
-  <div id="cmp" style="display:grid;gap:26px"></div>
+  <div class="list" id="cmp"></div>
 </section>
 
-<section class="band st">
+<section class="band try">
+  <div class="lead">
+    <h2>When the database ignores your index</h2>
+    <p>An index helps when it lets you skip pages. If the matching rows are spread over nearly every page, there is nothing left to skip, and at some point the planner goes back to reading the whole table.</p>
+  </div>
   <div class="two">
     <div>
-      <h2>When the database ignores your index</h2>
-      <p>An index helps when it lets you skip pages. If the matching rows are spread over nearly every page, there is nothing left to skip, and at some point the planner goes back to reading the whole table.</p>
       <label for="sel">Share of the table that matches: <strong class="num" id="selv"></strong></label>
       <input type="range" id="sel" min="0" max="11" value="3">
       <pre id="selq"></pre>
     </div>
-    <div class="panel">
+    <div>
       <h3 id="selh"></h3>
       <dl class="bars" id="selbars"></dl>
       <p id="selp"></p>
@@ -154,16 +204,18 @@ input[type=range]{width:100%;height:44px;accent-color:var(--hot)}.st input{accen
   </div>
 </section>
 
-<section class="band">
+<section class="band try">
+  <div class="lead">
+    <h2>Every index slows down writes</h2>
+    <p>A new row has to be added to the table and to each of its indexes. This is the time to insert 100,000 orders into a table that already holds a million.</p>
+  </div>
   <div class="two">
     <div>
-      <h2>Every index slows down writes</h2>
-      <p>A new row has to be added to the table and to each of its indexes. This is the time to insert 100,000 orders into a table that already holds a million.</p>
       <label for="wr">B-tree indexes on the table: <strong class="num" id="wrv"></strong></label>
       <input type="range" id="wr" min="0" max="8" value="4">
+      <div><div class="big num" id="wrb"></div><strong id="wrt"></strong></div>
     </div>
     <div>
-      <div><div class="big num" id="wrb"></div><strong id="wrt"></strong></div>
       <dl class="bars" id="wrbars"></dl>
       <p class="small">GIN looks cheap here because PostgreSQL first drops new entries into a pending list and sorts them into the index later.</p>
     </div>
@@ -349,7 +401,8 @@ function wire(a,b){
   const w=$('world').getBoundingClientRect(),x=el(a),y=el(b);
   if(!x||!y||b==='all'||(a[0]==='p'&&b[0]==='p')){$('wire').setAttribute('d','');return}
   const A=x.getBoundingClientRect(),B=y.getBoundingClientRect();
-  $('wire').setAttribute('d',`M${A.x+A.width/2-w.x} ${A.bottom-w.y}L${B.x+B.width/2-w.x} ${B.top-w.y}`);
+  const x1=A.x+A.width/2-w.x,y1=A.bottom-w.y,x2=B.x+B.width/2-w.x,y2=B.top-w.y,k=(y2-y1)/2;
+  $('wire').setAttribute('d',`M${x1} ${y1}C${x1} ${y1+k} ${x2} ${y2-k} ${x2} ${y2}`);
 }
 function count(){$('count').textContent=`Pages read: ${reads}`}
 function start(){
@@ -436,7 +489,7 @@ new ResizeObserver(()=>wire('','')).observe($('world'));
 $('ver').textContent=M.version;$('tsize').textContent=Math.round(M.table_pages*8/1024);
 const big=Math.max(...LIST.map(x=>M.lab[x.id].size_kb)),slow=Math.max(...LIST.map(x=>M.lab[x.id].build_ms));
 $('cmp').innerHTML=LIST.map(x=>{const d=M.lab[x.id];
-  return`<article><div><h3>${x.name}</h3><a href="#${x.id}">Open in the lab</a></div><dl class="bars" style="align-content:start">${bar('Size',d.size_kb,big,mb(d.size_kb))}${bar('Build time',d.build_ms,slow,d.build_ms>=1000?(d.build_ms/1000).toFixed(1)+' s':d.build_ms+' ms',1)}</dl><dl class="why"><div><dt>Use it when: </dt><dd>${esc(x.use)}</dd></div><div><dt>Watch for: </dt><dd>${esc(x.watch)}</dd></div></dl></article>`}).join('');
+  return`<article><div><h3>${x.name}</h3><a href="#${x.id}">Open in the lab</a></div><dl class="bars">${bar('Size',d.size_kb,big,mb(d.size_kb))}${bar('Build time',d.build_ms,slow,d.build_ms>=1000?(d.build_ms/1000).toFixed(1)+' s':d.build_ms+' ms',1)}</dl><p><strong>Use it when:</strong> ${esc(x.use)}</p><p><strong>Watch for:</strong> ${esc(x.watch)}</p></article>`}).join('');
 
 /* ---------- selectivity ---------- */
 const kind=p=>p[0]==='Seq Scan'?'table':p[0]==='Index Scan'?'index':'bitmap';
@@ -450,7 +503,7 @@ function sel(){
   const share=Math.round(100*Math.min(1,s.bitmap.pages/M.table_pages));
   $('selp').textContent=(k==='table'?`The index no longer skips any pages, so the planner stops using it.${s.bitmap.ms<s.table.ms?' A bitmap scan would still have won here, because everything was in memory. The planner assumes that jumping around costs more, as it does on a disk.':''}`
     :share>90?'The bitmap scan now opens almost every page. It still wins because it goes straight to the matching rows and does not check the rest.'
-    :`The bitmap scan uses the index but opens each page only once. It needs ${share<1?'less than 1':'about '+share}% of the table's pages.`)+' The dark bar is the plan PostgreSQL chose. The others were forced for comparison.';
+    :`The bitmap scan uses the index but opens each page only once. It needs ${share<1?'less than 1':'about '+share}% of the table's pages.`)+' The blue bar is the plan PostgreSQL chose. The others were forced for comparison.';
 }
 $('sel').oninput=sel;
 
