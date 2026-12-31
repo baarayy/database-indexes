@@ -1,0 +1,1210 @@
+{
+ "version": "16.16",
+ "table_pages": 20446,
+ "lab": {
+  "btree": {
+   "ddl": "CREATE INDEX demo ON orders (total)",
+   "build_ms": 374,
+   "size_kb": 21992,
+   "queries": {
+    "equal": {
+     "sql": "SELECT * FROM orders WHERE total = 640.00",
+     "without": {
+      "ms": 81.727,
+      "pages": 20446,
+      "rows": 6,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.009,
+      "pages": 9,
+      "rows": 6,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "range": {
+     "sql": "SELECT * FROM orders WHERE total BETWEEN 640.00 AND 640.20",
+     "without": {
+      "ms": 94.832,
+      "pages": 20446,
+      "rows": 228,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.093,
+      "pages": 229,
+      "rows": 228,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "top": {
+     "sql": "SELECT * FROM orders ORDER BY total DESC LIMIT 5",
+     "without": {
+      "ms": 109.324,
+      "pages": 20446,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.005,
+      "pages": 8,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Index Scan"
+      ]
+     }
+    },
+    "function": {
+     "sql": "SELECT * FROM orders WHERE total * 1.14 > 1139.80",
+     "without": {
+      "ms": 140.193,
+      "pages": 20446,
+      "rows": 182,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 139.407,
+      "pages": 20446,
+      "rows": 182,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    },
+    "rewritten": {
+     "sql": "SELECT * FROM orders WHERE total > 1139.80 / 1.14",
+     "without": {
+      "ms": 80.991,
+      "pages": 20446,
+      "rows": 182,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.072,
+      "pages": 186,
+      "rows": 182,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    }
+   }
+  },
+  "composite": {
+   "ddl": "CREATE INDEX demo ON orders (customer_id, created_at)",
+   "build_ms": 344,
+   "size_kb": 30824,
+   "queries": {
+    "both": {
+     "sql": "SELECT * FROM orders WHERE customer_id = 42 AND created_at >= '2026-06-01'",
+     "without": {
+      "ms": 64.637,
+      "pages": 20446,
+      "rows": 10,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.01,
+      "pages": 13,
+      "rows": 10,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "latest": {
+     "sql": "SELECT * FROM orders WHERE customer_id = 42 ORDER BY created_at DESC LIMIT 3",
+     "without": {
+      "ms": 51.849,
+      "pages": 20446,
+      "rows": 3,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.006,
+      "pages": 6,
+      "rows": 3,
+      "plan": [
+       "Limit",
+       "Index Scan"
+      ]
+     }
+    },
+    "first": {
+     "sql": "SELECT * FROM orders WHERE customer_id = 42",
+     "without": {
+      "ms": 51.924,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.013,
+      "pages": 23,
+      "rows": 20,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "second": {
+     "sql": "SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 64.811,
+      "pages": 20446,
+      "rows": 2787,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 15.69,
+      "pages": 3892,
+      "rows": 2787,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    }
+   }
+  },
+  "covering": {
+   "ddl": "CREATE INDEX demo ON orders (customer_id) INCLUDE (total)",
+   "build_ms": 320,
+   "size_kb": 30824,
+   "queries": {
+    "covered": {
+     "sql": "SELECT customer_id, total FROM orders WHERE customer_id = 42",
+     "without": {
+      "ms": 51.002,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.006,
+      "pages": 4,
+      "rows": 20,
+      "plan": [
+       "Index Only Scan"
+      ]
+     }
+    },
+    "extra": {
+     "sql": "SELECT customer_id, total, status FROM orders WHERE customer_id = 42",
+     "without": {
+      "ms": 50.924,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.014,
+      "pages": 23,
+      "rows": 20,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "included": {
+     "sql": "SELECT customer_id, total FROM orders WHERE total = 640.00",
+     "without": {
+      "ms": 82.784,
+      "pages": 20446,
+      "rows": 6,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 82.3,
+      "pages": 20446,
+      "rows": 6,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "partial": {
+   "ddl": "CREATE INDEX demo ON orders (created_at) WHERE status = 'pending'",
+   "build_ms": 59,
+   "size_kb": 240,
+   "queries": {
+    "oldest": {
+     "sql": "SELECT * FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 5",
+     "without": {
+      "ms": 61.307,
+      "pages": 20446,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.007,
+      "pages": 5,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Index Scan"
+      ]
+     }
+    },
+    "day": {
+     "sql": "SELECT * FROM orders WHERE status = 'pending' AND created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 65.226,
+      "pages": 20446,
+      "rows": 21,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.008,
+      "pages": 22,
+      "rows": 21,
+      "plan": [
+       "Index Scan"
+      ]
+     }
+    },
+    "other": {
+     "sql": "SELECT * FROM orders WHERE status = 'paid' AND created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 65.196,
+      "pages": 20446,
+      "rows": 2766,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 65.618,
+      "pages": 20446,
+      "rows": 2766,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    },
+    "nostatus": {
+     "sql": "SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 65.07,
+      "pages": 20446,
+      "rows": 2787,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 65.39,
+      "pages": 20446,
+      "rows": 2787,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "expression": {
+   "ddl": "CREATE INDEX demo ON orders (lower(email))",
+   "build_ms": 729,
+   "size_kb": 8704,
+   "queries": {
+    "lower": {
+     "sql": "SELECT * FROM orders WHERE lower(email) = 'user42@example.com'",
+     "without": {
+      "ms": 281.029,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.013,
+      "pages": 23,
+      "rows": 20,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "plain": {
+     "sql": "SELECT * FROM orders WHERE email = 'User42@Example.com'",
+     "without": {
+      "ms": 55.926,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 55.709,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "hash": {
+   "ddl": "CREATE INDEX demo ON orders USING hash (tracking_code)",
+   "build_ms": 1134,
+   "size_kb": 32784,
+   "queries": {
+    "equal": {
+     "sql": "SELECT * FROM orders WHERE tracking_code = md5('4217')",
+     "without": {
+      "ms": 69.298,
+      "pages": 20446,
+      "rows": 1,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.006,
+      "pages": 3,
+      "rows": 1,
+      "plan": [
+       "Index Scan"
+      ]
+     }
+    },
+    "prefix": {
+     "sql": "SELECT * FROM orders WHERE tracking_code LIKE 'abc12%'",
+     "without": {
+      "ms": 66.279,
+      "pages": 20446,
+      "rows": 1,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 66.215,
+      "pages": 20446,
+      "rows": 1,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    },
+    "sort": {
+     "sql": "SELECT * FROM orders ORDER BY tracking_code LIMIT 5",
+     "without": {
+      "ms": 107.805,
+      "pages": 20446,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 107.075,
+      "pages": 20446,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "gin": {
+   "ddl": "CREATE INDEX demo ON orders USING gin (items)",
+   "build_ms": 900,
+   "size_kb": 9768,
+   "queries": {
+    "contains": {
+     "sql": "SELECT * FROM orders WHERE items @> ARRAY['teapot']",
+     "without": {
+      "ms": 128.584,
+      "pages": 20446,
+      "rows": 503,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.343,
+      "pages": 503,
+      "rows": 503,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "both": {
+     "sql": "SELECT * FROM orders WHERE items @> ARRAY['item-7', 'item-9']",
+     "without": {
+      "ms": 128.368,
+      "pages": 20446,
+      "rows": 2,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.063,
+      "pages": 11,
+      "rows": 2,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "any": {
+     "sql": "SELECT * FROM orders WHERE 'teapot' = ANY (items)",
+     "without": {
+      "ms": 98.135,
+      "pages": 20446,
+      "rows": 503,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 98.575,
+      "pages": 20446,
+      "rows": 503,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "gist": {
+   "ddl": "ALTER TABLE bookings ADD CONSTRAINT demo EXCLUDE USING gist (room_id WITH =, during WITH &&)",
+   "build_ms": 24002,
+   "size_kb": 95040,
+   "queries": {
+    "overlap": {
+     "sql": "SELECT * FROM bookings WHERE room_id = 7 AND during && tstzrange('2026-06-10 08:00+00', '2026-06-10 18:00+00')",
+     "without": {
+      "ms": 85.681,
+      "pages": 8334,
+      "rows": 3,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.02,
+      "pages": 6,
+      "rows": 3,
+      "plan": [
+       "Index Scan"
+      ]
+     }
+    },
+    "function": {
+     "sql": "SELECT * FROM bookings WHERE upper(during) < '2026-01-01 02:00+00'",
+     "without": {
+      "ms": 68.861,
+      "pages": 8334,
+      "rows": 137,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 69.034,
+      "pages": 8334,
+      "rows": 137,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "brin": {
+   "ddl": "CREATE INDEX demo ON orders USING brin (created_at)",
+   "build_ms": 131,
+   "size_kb": 24,
+   "queries": {
+    "day": {
+     "sql": "SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 65.075,
+      "pages": 20446,
+      "rows": 2787,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.626,
+      "pages": 130,
+      "rows": 2787,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    },
+    "sort": {
+     "sql": "SELECT * FROM orders ORDER BY created_at LIMIT 5",
+     "without": {
+      "ms": 92.414,
+      "pages": 20446,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 92.953,
+      "pages": 20446,
+      "rows": 5,
+      "plan": [
+       "Limit",
+       "Sort",
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "brin_random": {
+   "ddl": "CREATE INDEX demo ON orders USING brin (total)",
+   "build_ms": 172,
+   "size_kb": 24,
+   "queries": {
+    "range": {
+     "sql": "SELECT * FROM orders WHERE total BETWEEN 640.00 AND 640.20",
+     "without": {
+      "ms": 95.259,
+      "pages": 20446,
+      "rows": 228,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 95.5,
+      "pages": 20446,
+      "rows": 228,
+      "plan": [
+       "Seq Scan"
+      ]
+     }
+    }
+   }
+  },
+  "btree_created": {
+   "ddl": "CREATE INDEX demo ON orders (created_at)",
+   "build_ms": 187,
+   "size_kb": 21960,
+   "queries": {
+    "day": {
+     "sql": "SELECT * FROM orders WHERE created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 65.16,
+      "pages": 20446,
+      "rows": 2787,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.263,
+      "pages": 72,
+      "rows": 2787,
+      "plan": [
+       "Index Scan"
+      ]
+     }
+    },
+    "pending_day": {
+     "sql": "SELECT * FROM orders WHERE status = 'pending' AND created_at >= '2026-06-01' AND created_at < '2026-06-02'",
+     "without": {
+      "ms": 64.618,
+      "pages": 20446,
+      "rows": 21,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.299,
+      "pages": 72,
+      "rows": 21,
+      "plan": [
+       "Index Scan"
+      ]
+     }
+    }
+   }
+  },
+  "btree_tracking": {
+   "ddl": "CREATE INDEX demo ON orders (tracking_code)",
+   "build_ms": 753,
+   "size_kb": 57680,
+   "queries": {
+    "equal": {
+     "sql": "SELECT * FROM orders WHERE tracking_code = md5('4217')",
+     "without": {
+      "ms": 68.365,
+      "pages": 20446,
+      "rows": 1,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.005,
+      "pages": 4,
+      "rows": 1,
+      "plan": [
+       "Index Scan"
+      ]
+     }
+    }
+   }
+  },
+  "btree_customer": {
+   "ddl": "CREATE INDEX demo ON orders (customer_id)",
+   "build_ms": 312,
+   "size_kb": 7808,
+   "queries": {
+    "covered": {
+     "sql": "SELECT customer_id, total FROM orders WHERE customer_id = 42",
+     "without": {
+      "ms": 51.156,
+      "pages": 20446,
+      "rows": 20,
+      "plan": [
+       "Seq Scan"
+      ]
+     },
+     "with": {
+      "ms": 0.015,
+      "pages": 23,
+      "rows": 20,
+      "plan": [
+       "Bitmap Heap Scan",
+       "Bitmap Index Scan"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "selectivity": [
+  {
+   "percent": 0.01,
+   "chosen": {
+    "ms": 0.055,
+    "pages": 97,
+    "rows": 94,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 0.025,
+    "pages": 97,
+    "rows": 94,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 0.04,
+    "pages": 97,
+    "rows": 94,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 83.381,
+    "pages": 20446,
+    "rows": 94,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 0.1,
+   "chosen": {
+    "ms": 0.777,
+    "pages": 1001,
+    "rows": 1019,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 0.213,
+    "pages": 1024,
+    "rows": 1019,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 0.401,
+    "pages": 1001,
+    "rows": 1019,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 83.845,
+    "pages": 20446,
+    "rows": 1019,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 0.5,
+   "chosen": {
+    "ms": 3.015,
+    "pages": 4449,
+    "rows": 4995,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 3.493,
+    "pages": 5011,
+    "rows": 4995,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 3.969,
+    "pages": 4449,
+    "rows": 4995,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 83.474,
+    "pages": 20446,
+    "rows": 4995,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 1,
+   "chosen": {
+    "ms": 7.333,
+    "pages": 7958,
+    "rows": 10047,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 7.094,
+    "pages": 10076,
+    "rows": 10047,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 7.361,
+    "pages": 7958,
+    "rows": 10047,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 84.818,
+    "pages": 20446,
+    "rows": 10047,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 2,
+   "chosen": {
+    "ms": 12.882,
+    "pages": 12888,
+    "rows": 20032,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 13.648,
+    "pages": 20085,
+    "rows": 20032,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 13.129,
+    "pages": 12888,
+    "rows": 20032,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 83.995,
+    "pages": 20446,
+    "rows": 20032,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 5,
+   "chosen": {
+    "ms": 23.337,
+    "pages": 18971,
+    "rows": 50107,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 35.77,
+    "pages": 50236,
+    "rows": 50107,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 23.217,
+    "pages": 18971,
+    "rows": 50107,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 84.309,
+    "pages": 20446,
+    "rows": 50107,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 10,
+   "chosen": {
+    "ms": 32.986,
+    "pages": 20611,
+    "rows": 100162,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 71.499,
+    "pages": 100419,
+    "rows": 100162,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 33.612,
+    "pages": 20611,
+    "rows": 100162,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 85.226,
+    "pages": 20446,
+    "rows": 100162,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 20,
+   "chosen": {
+    "ms": 49.366,
+    "pages": 20996,
+    "rows": 200372,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 144.724,
+    "pages": 200877,
+    "rows": 200372,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 50.319,
+    "pages": 20996,
+    "rows": 200372,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 87.874,
+    "pages": 20446,
+    "rows": 200372,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 30,
+   "chosen": {
+    "ms": 62.454,
+    "pages": 21269,
+    "rows": 300282,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "index": {
+    "ms": 213.391,
+    "pages": 301037,
+    "rows": 300282,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 62.405,
+    "pages": 21269,
+    "rows": 300282,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 90.965,
+    "pages": 20446,
+    "rows": 300282,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 40,
+   "chosen": {
+    "ms": 93.798,
+    "pages": 20446,
+    "rows": 400363,
+    "plan": [
+     "Seq Scan"
+    ]
+   },
+   "index": {
+    "ms": 274.71,
+    "pages": 401354,
+    "rows": 400363,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 74.158,
+    "pages": 21542,
+    "rows": 400363,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 92.538,
+    "pages": 20446,
+    "rows": 400363,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 50,
+   "chosen": {
+    "ms": 95.47,
+    "pages": 20446,
+    "rows": 500205,
+    "plan": [
+     "Seq Scan"
+    ]
+   },
+   "index": {
+    "ms": 333.797,
+    "pages": 501435,
+    "rows": 500205,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 80.553,
+    "pages": 21815,
+    "rows": 500205,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 95.206,
+    "pages": 20446,
+    "rows": 500205,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  },
+  {
+   "percent": 75,
+   "chosen": {
+    "ms": 99.653,
+    "pages": 20446,
+    "rows": 749390,
+    "plan": [
+     "Seq Scan"
+    ]
+   },
+   "index": {
+    "ms": 518.313,
+    "pages": 751245,
+    "rows": 749390,
+    "plan": [
+     "Index Scan"
+    ]
+   },
+   "bitmap": {
+    "ms": 101.858,
+    "pages": 22496,
+    "rows": 749390,
+    "plan": [
+     "Bitmap Heap Scan",
+     "Bitmap Index Scan"
+    ]
+   },
+   "table": {
+    "ms": 98.644,
+    "pages": 20446,
+    "rows": 749390,
+    "plan": [
+     "Seq Scan"
+    ]
+   }
+  }
+ ],
+ "writes": {
+  "0 B-tree": 177,
+  "1 B-tree": 369,
+  "2 B-tree": 710,
+  "3 B-tree": 816,
+  "4 B-tree": 1131,
+  "5 B-tree": 1643,
+  "6 B-tree": 1790,
+  "7 B-tree": 2122,
+  "8 B-tree": 2472,
+  "1 hash": 364,
+  "1 GIN": 322,
+  "1 BRIN": 200
+ }
+}
